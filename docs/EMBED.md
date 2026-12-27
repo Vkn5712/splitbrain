@@ -30,7 +30,7 @@ Keep `--sb-ink` and `--sb-soft` readable on `--sb-panel` and `--sb-sunk`. If you
 **Good to know**
 
 - Styles live in a shadow root, so neither side affects the other.
-- It adapts to the width it is given, down to about 340 px. `compact` is about 700 px high, the full version about 980 px on a desktop.
+- It adapts to the width it is given, down to about 340 px. `compact` is about 800 to 830 px high, the full version about 980 px on a desktop.
 - It stops working when it is scrolled out of view, and for good when it is removed. In a `<dialog>`, add it when the dialog opens.
 - It does not start by itself for visitors who ask for reduced motion.
 - The hunt runs in web workers made from a `blob:` URL. With a Content-Security-Policy, allow `worker-src blob:`.
