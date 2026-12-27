@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createServer, type AddressInfo } from "node:net";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -18,21 +18,32 @@ type Status = { id: number; role: string; term: number; applied: number; digest:
 const SIZE = 5;
 const SECONDS = Number(process.env.CLUSTER_SECONDS ?? 15);
 const processes: (ChildProcess | null)[] = [];
+/** Servers that stopped without being told to. */
+const died: string[] = [];
+let over = false;
 let dir: string, list: string, urls: string[];
 
+/**
+ * Not port 0: that gives a port from the range for outgoing connections, and while a server is down any
+ * program's connection could take it. The server could then not come back.
+ */
 async function freePorts(count: number): Promise<number[]> {
-  const servers = Array.from({ length: count }, () => createServer().listen(0, "127.0.0.1"));
-  await Promise.all(servers.map((s) => new Promise((r) => s.once("listening", r))));
-  const ports = servers.map((s) => (s.address() as AddressInfo).port);
-  await Promise.all(servers.map((s) => new Promise((r) => s.close(r))));
-  return ports;
+  const ports = new Set<number>();
+  while (ports.size < count) {
+    const port = 10_000 + Math.floor(Math.random() * 20_000);
+    const s = createServer();
+    const free = await new Promise<boolean>((r) => s.once("error", () => r(false)).listen(port, "127.0.0.1", () => r(true)));
+    if (free) { ports.add(port); await new Promise((r) => s.close(r)); }
+  }
+  return [...ports];
 }
 
 const start = (i: number) => {
+  if (over) return;
   const p = spawn(process.execPath, ["src/cli.ts", "serve", "--id", String(i + 1), "--cluster", list, "--data", dir, "--allow-faults"],
     { stdio: ["ignore", "ignore", "inherit"] });
   processes[i] = p;
-  return p;
+  p.once("exit", (code) => { if (processes[i] === p) died.push(`server ${i + 1} stopped by itself with code ${code}`); });
 };
 const kill = async (i: number, signal: NodeJS.Signals = "SIGKILL") => {
   const p = processes[i];
@@ -43,8 +54,16 @@ const kill = async (i: number, signal: NodeJS.Signals = "SIGKILL") => {
   await gone;
 };
 const status = (i: number) => fetch(`${urls[i]}/status`, { signal: AbortSignal.timeout(500) }).then((r) => r.json() as Promise<Status>, () => null);
-const block = (i: number, ids: number[]) =>
-  fetch(`${urls[i]}/faults`, { method: "POST", body: JSON.stringify({ block: ids }), signal: AbortSignal.timeout(500) }).catch(() => null);
+/** Repeats the order until the server has taken it: a server that never hears that a partition is over stays cut off. */
+async function block(i: number, ids: number[]): Promise<void> {
+  for (let tries = 0; tries < 200 && !over; tries++) {
+    const ok = await fetch(`${urls[i]}/faults`, { method: "POST", body: JSON.stringify({ block: ids }), signal: AbortSignal.timeout(500) })
+      .then((r) => r.ok, () => false);
+    if (ok) return;
+    await sleep(50);
+  }
+  throw new Error(`server ${i + 1} does not answer; ${died.join("; ")}`);
+}
 
 async function leader(): Promise<number> {
   for (let tries = 0; tries < 200; tries++) {
@@ -65,6 +84,7 @@ before(async () => {
   await leader();
 });
 after(async () => {
+  over = true;
   await Promise.all(urls.map((_, i) => kill(i)));
   await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
@@ -112,7 +132,7 @@ test(`${SECONDS} seconds of killing, cutting off and restarting servers loses no
 
   const done = { kills: 0, partitions: 0, freezes: 0 };
   const nemesis = async () => {
-    while (performance.now() < until - 1500) {
+    while (performance.now() < until - 1500 && !over) {
       await sleep(300 + Math.random() * 400);
       const victim = Math.random() < 0.7 ? await leader() : Math.floor(Math.random() * SIZE);
       const roll = Math.random();
@@ -139,6 +159,7 @@ test(`${SECONDS} seconds of killing, cutting off and restarting servers loses no
   const verdict = checkLinearizable(history);
   assert.ok(verdict.ok, verdict.ok ? "" : explain(verdict));
   t.diagnostic(`${history.length} operations, ${JSON.stringify(done)}`);
+  assert.deepEqual(died, []);
   assert.ok(history.length > SECONDS * 20 && done.kills > 0 && done.partitions > 0);
 
   // Everybody ends up with the same data.
