@@ -45,9 +45,12 @@ export function scenarioFor(seed: number, rules: Partial<Rules> = {}): Scenario 
       faults.push({ at, kind: "cut", a, b, oneWay: rng.chance(0.5) }, { at: until, kind: "join", a, b });
     } else faults.push({ at, kind: "loss", rate: rng.pick([0.1, 0.3]) }, { at: until, kind: "loss", rate: 0 });
   }
+  let oneByOne = false;
   if (rng.chance(0.5)) {
     const moments = rng.pick<Moment[]>([["vote"], ["ack"], ["elected", "commit"], ["vote", "ack", "elected", "commit"]]);
-    for (let i = rng.int(2, 8); i > 0; i--) {
+    // Leaders that die at both ends of their reign leave entries half-copied, if those travel one at a time.
+    oneByOne = moments.length === 2;
+    for (let i = oneByOne ? rng.int(5, 12) : rng.int(2, 8); i > 0; i--) {
       faults.push({ at: rng.int(0, workUntil), kind: "trap", on: rng.pick(moments), down: rng.chance(0.5) ? rng.int(1, 30) : rng.int(100, 1200) });
     }
   } else if (rng.chance(0.3)) {
@@ -60,12 +63,20 @@ export function scenarioFor(seed: number, rules: Partial<Rules> = {}): Scenario 
     }
     for (let node = 1; node <= nodes; node++) faults.push({ at: at + rng.int(400, 900), kind: "restart", node });
   }
+  // Many clients reading while the leader keeps falling asleep: the one way to be answered from the past.
+  const sleepy = rng.chance(0.2);
+  if (sleepy) {
+    for (let at = rng.int(400, 700); at < workUntil; at += rng.int(700, 1100)) {
+      faults.push({ at, kind: "pause", node: "leader" });
+      for (let node = 1; node <= nodes; node++) faults.push({ at: at + rng.int(300, 600), kind: "resume", node });
+    }
+  }
   faults.sort((x, y) => x.at - y.at);
   return {
-    seed, nodes, clients: rng.int(2, 5), workUntil, maxOps: 400,
+    seed, nodes, clients: sleepy ? 5 : rng.int(2, 5), workUntil, maxOps: 400,
     loss: rng.pick([0, 0, 0.02, 0.1]), duplicate: rng.pick([0, 0.05, 0.2]), compactAfter: rng.pick([5, 20, 1000]),
     // One entry per message exposes half-finished replication; slow links make elections collide.
-    maxBatch: rng.pick([1, 2, 128]), reads: rng.pick([0.2, 0.5, 0.9]), latency: rng.pick<[number, number]>([[1, 20], [1, 20], [5, 70]]), faults, rules,
+    maxBatch: oneByOne ? 1 : rng.pick([1, 2, 128]), reads: sleepy ? 0.8 : rng.pick([0.2, 0.5, 0.9]), latency: rng.pick<[number, number]>([[1, 20], [1, 20], [5, 70]]), faults, rules,
   };
 }
 

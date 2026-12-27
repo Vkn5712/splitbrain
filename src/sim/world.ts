@@ -1,6 +1,6 @@
 import { Invariants, type Violation } from "../check/invariants.ts";
 import { checkLinearizable, type Observed, type Verdict } from "../check/linearizable.ts";
-import { step, type Command, type Op } from "../kv/machine.ts";
+import { describe, show, step, type Command, type Op } from "../kv/machine.ts";
 import type { Output } from "../raft/raft.ts";
 import { ALL_RULES, SafetyError, type DiskWrite, type Durable, type Message, type NodeId, type Rules } from "../raft/types.ts";
 import { applyWrite } from "../raft/durable.ts";
@@ -67,7 +67,7 @@ export type WorldConfig = {
 
 export type Flight = {
   id: number; from: NodeId | string; to: NodeId | string; sentAt: number; arriveAt: number;
-  label: Message<Command>["type"] | "request" | "response"; ok: boolean; entries: number; lost: boolean;
+  label: Message<Command>["type"] | "request" | "response"; ok: boolean; term: number; entries: number; lost: boolean;
 };
 
 export type WorldEvent = { at: number; text: string; tone: "info" | "good" | "bad"; node?: NodeId };
@@ -110,7 +110,7 @@ export class World {
   readonly events: WorldEvent[] = [];
   readonly flights = new Map<number, Flight>();
   violation: Violation | null = null;
-  readonly stats = { messages: 0, lost: 0, elections: 0, crashes: 0, commits: 0, steps: 0 };
+  readonly stats = { messages: 0, lost: 0, elections: 0, crashes: 0, commits: 0 };
 
   private readonly queue = new EventQueue();
   private readonly cuts = new Set<string>();
@@ -156,7 +156,6 @@ export class World {
     const event = this.queue.pop();
     if (!event) return false;
     this.now = event.at;
-    this.stats.steps++;
     try {
       event.run();
     } catch (e) {
@@ -374,17 +373,17 @@ export class World {
     this.stats.messages++;
     if (lost) this.stats.lost++;
     this.fly(from, to, latency, lost, msg.type, "granted" in msg ? msg.granted : "ok" in msg ? msg.ok : true,
-      msg.type === "append" ? msg.entries.length : 0);
+      msg.term, msg.type === "append" ? msg.entries.length : 0);
     if (lost) return;
     const arrive = () => this.deliver(this.node(to), () => this.node(to).replica!.receive(from, msg));
     this.queue.add(this.now + latency, arrive);
     if (again < this.cfg.duplicate) this.queue.add(this.now + latency + later * 3, arrive);
   }
 
-  private fly(from: NodeId | string, to: NodeId | string, latency: number, lost: boolean, label: Flight["label"], ok = true, entries = 0): void {
+  private fly(from: NodeId | string, to: NodeId | string, latency: number, lost: boolean, label: Flight["label"], ok = true, term = 0, entries = 0): void {
     if (!this.cfg.record) return;
     const id = this.ids++;
-    this.flights.set(id, { id, from, to, sentAt: this.now, arriveAt: this.now + latency, label, ok, entries, lost });
+    this.flights.set(id, { id, from, to, sentAt: this.now, arriveAt: this.now + latency, label, ok, term, entries, lost });
     this.queue.add(this.now + latency, () => this.flights.delete(id));
   }
 
@@ -414,9 +413,9 @@ export class World {
     const unique = ++this.started;
     // Every put stores a new number, so a read shows exactly which write it saw.
     const op: Op = read ? { kind: "get", key }
-      : roll < 0.4 ? { kind: "put", key, value: unique * 1000 }
+      : roll < 0.4 ? { kind: "put", key, value: unique * 100 }
       : roll < 0.75 ? { kind: "add", key, by: 1 }
-      : roll < 0.92 ? { kind: "cas", key, from: this.guess(key), to: unique * 1000 + 500 }
+      : roll < 0.92 ? { kind: "cas", key, from: this.guess(key), to: unique * 100 + 50 }
       : { kind: "del", key };
     this.begin(c, op);
   }
@@ -513,18 +512,6 @@ export class World {
   private log(text: string, tone: WorldEvent["tone"], node?: NodeId): void {
     if (!this.cfg.record) return;
     this.events.push({ at: this.now, text, tone, node });
-  }
-}
-
-const show = (v: string | number | null) => (v === null ? "nothing" : JSON.stringify(v));
-
-export function describe(op: Op): string {
-  switch (op.kind) {
-    case "get": return `read ${op.key}`;
-    case "put": return `set ${op.key} to ${show(op.value)}`;
-    case "del": return `delete ${op.key}`;
-    case "add": return `add ${op.by} to ${op.key}`;
-    case "cas": return `change ${op.key} from ${show(op.from)} to ${show(op.to)}`;
   }
 }
 

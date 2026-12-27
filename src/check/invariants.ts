@@ -1,4 +1,4 @@
-import type { Command } from "../kv/machine.ts";
+import { describe, type Command } from "../kv/machine.ts";
 import type { Raft } from "../raft/raft.ts";
 import type { Entry, NodeId } from "../raft/types.ts";
 
@@ -35,7 +35,8 @@ export class Invariants {
     for (const [index, { entry, knownIn }] of this.applied) {
       if (index <= raft.log.base.index || raft.term <= knownIn) continue;
       if (raft.log.termAt(index) !== entry.term) {
-        this.fail("lost-commit", `Server ${raft.id} became leader without entry ${index}, which was already committed.`, [raft.id]);
+        const what = entry.data ? `entry ${index} (${describe(entry.data.op)})` : `entry ${index}`;
+        this.fail("lost-commit", `Server ${raft.id} became leader without ${what}, which was already committed.`, [raft.id]);
         return;
       }
     }

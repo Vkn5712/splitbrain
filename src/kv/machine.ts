@@ -27,6 +27,18 @@ export function step(current: Value | null, op: Op): { next: Value | null; resul
   }
 }
 
+export const show = (v: string | number | null) => (v === null ? "nothing" : JSON.stringify(v));
+
+export function describe(op: Op): string {
+  switch (op.kind) {
+    case "get": return `read ${op.key}`;
+    case "put": return `set ${op.key} to ${show(op.value)}`;
+    case "del": return `delete ${op.key}`;
+    case "add": return `add ${op.by} to ${op.key}`;
+    case "cas": return `change ${op.key} from ${show(op.from)} to ${show(op.to)}`;
+  }
+}
+
 type State = { data: [string, Value][]; sessions: [string, { seq: number; result: Result }][] };
 
 /** The database itself: every server applies the same commands in the same order and so holds the same data. */
