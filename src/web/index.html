@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Splitbrain: try to make this database lose your data</title>
+<meta name="description" content="A replicated database built on Raft from scratch, running in your browser. Kill servers, split the network, or switch off a safety rule and watch it break.">
+<meta property="og:title" content="Splitbrain: try to make this database lose your data">
+<meta property="og:description" content="Kill servers, split the network, or switch off a safety rule and let the page hunt for a run that breaks it.">
+<meta property="og:image" content="https://vkn5712.github.io/splitbrain/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='9' cy='16' r='7' fill='%232a67d1'/%3E%3Ccircle cx='23' cy='16' r='7' fill='%23ad5700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="splitbrain.js"></script>
+</head>
+<body>
+<header>
+  <h1>Try to make this database lose your data</h1>
+  <p>Five servers keep the same data and vote on every change. They are running in this page now, on the same code that runs as real servers. Cut their power, split the network, and see whether you can get a wrong answer out of them.</p>
+</header>
+<split-brain read-link></split-brain>
+<main>
+  <section>
+    <h2>What you are looking at</h2>
+    <p>One server is the <b>leader</b>. It takes every request, copies it to the others, and only says “done” when more than half of them have saved it. If the leader goes quiet, the others hold an election. Each leader’s reign is a <b>term</b>, and each term has its own colour, here and in the logs.</p>
+    <p>With five servers, any two can fail and nothing is lost. With three gone, the database stops answering. That is on purpose: it would rather be silent than wrong.</p>
+  </section>
+  <section>
+    <h2>How do I know that it works?</h2>
+    <p>Every answer is checked. The checker looks for one order of all the requests in which a single, perfect machine would have given the same answers. If there is none, something was lost or out of date.</p>
+    <p>Before any of this reached the page, a fuzzer ran the database through thousands of random disasters. To make sure that the fuzzer is not blind, each of the eight safety rules can be switched off, and it has to notice every time. That hunt is the second tab.</p>
+  </section>
+  <section>
+    <h2>Read more</h2>
+    <p>The <a href="https://github.com/Vkn5712/splitbrain">source code</a> has no runtime dependencies. The <a href="https://github.com/Vkn5712/splitbrain/blob/main/docs/DESIGN.md">design notes</a> explain how it is put together and what it does not do.</p>
+    <p>Built by <a href="https://vishnuknair.vercel.app">Vishnu K Nair</a>. The algorithm is Raft, by Diego Ongaro and John Ousterhout.</p>
+  </section>
+</main>
+</body>
+</html>

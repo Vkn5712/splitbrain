@@ -5,13 +5,23 @@
   "description": "A replicated key-value database built on Raft from scratch, with a deterministic simulator that tries to break it",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "typecheck": "tsc",
-    "test": "node --test \"test/*.test.ts\""
+    "build": "node scripts/build.ts",
+    "preview": "node scripts/preview.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "hunt": "node scripts/hunt.ts",
+    "bench": "node scripts/bench.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
     "@types/node": "24.19.5",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
     "typescript": "5.9.3"
   }
 }
