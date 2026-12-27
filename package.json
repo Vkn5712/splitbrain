@@ -1,0 +1,17 @@
+{
+  "name": "splitbrain",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A replicated key-value database built on Raft from scratch, with a deterministic simulator that tries to break it",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
+  }
+}
